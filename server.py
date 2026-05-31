@@ -272,6 +272,12 @@ def resolve_part_query_from_catalog(part_query: str, region_hint: str | None = N
     elif normalized_query.startswith("right_"):
         lateral_base = normalized_query.removeprefix("right_")
         lateral_names = {f"right_{lateral_base}", f"{lateral_base}_r"}
+    elif normalized_query.endswith("_left"):
+        lateral_base = normalized_query.removesuffix("_left")
+        lateral_names = {f"left_{lateral_base}", f"{lateral_base}_l"}
+    elif normalized_query.endswith("_right"):
+        lateral_base = normalized_query.removesuffix("_right")
+        lateral_names = {f"right_{lateral_base}", f"{lateral_base}_r"}
     else:
         lateral_base = normalized_query
         lateral_names = {
@@ -608,6 +614,36 @@ def search_anatomy_catalog(query: str, limit: int = 20) -> dict[str, Any]:
     normalized_query = normalize_label(query)
     items = build_catalog_items(catalog_data)
     scored = []
+    resolved = resolve_part_query(query)
+
+    if resolved.get("status") == "ok" and resolved.get("resolver_source") == "exportable_catalog":
+        resolved_names = set(resolved.get("object_names") or resolved.get("collection_names") or [])
+        resolved_match_type = resolved.get("match_type")
+        for item in items:
+            if item.get("match_type") != resolved_match_type:
+                continue
+            item_names = set(item.get("object_names", [])) | set(item.get("collection_names", []))
+            if resolved_names and resolved_names.isdisjoint(item_names):
+                continue
+            scored.append(
+                (
+                    -1,
+                    item.get("object_count", 0),
+                    item["label"].lower(),
+                    {
+                        "label": item["label"],
+                        "match_type": item.get("match_type"),
+                        "object_count": item.get("object_count", 0),
+                        "side": item.get("side"),
+                        "estimated_complexity": item.get("estimated_complexity"),
+                        "id": item.get("id"),
+                        "match_reason": "resolved_query",
+                        "parent_collections": item.get("parent_collections", []),
+                        "object_names": item.get("object_names", [])[:25],
+                        "collection_names": item.get("collection_names", []),
+                    },
+                )
+            )
 
     for item in items:
         terms = [item["normalized"], *item.get("search_terms", [])]

@@ -195,12 +195,13 @@ def exact_catalog_match(payload: dict[str, Any], query: str) -> dict[str, Any] |
     candidates = [
         result
         for result in structured.get("results", [])
-        if isinstance(result, dict) and result.get("match_reason") == "exact_label"
+        if isinstance(result, dict) and result.get("match_reason") in {"exact_label", "resolved_query"}
     ]
     candidates = [
         result
         for result in candidates
-        if str(result.get("label", "")).lower().replace("-", "_").replace(" ", "_") == normalized_query
+        if result.get("match_reason") == "resolved_query"
+        or str(result.get("label", "")).lower().replace("-", "_").replace(" ", "_") == normalized_query
     ]
     if len(candidates) == 1:
         return candidates[0]
