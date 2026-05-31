@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -168,6 +169,59 @@ def requires_mcp_tool(user_message: str) -> bool:
         "study",
     )
     return any(keyword in normalized for keyword in keywords)
+
+
+def looks_like_plain_anatomy_query(user_message: str) -> bool:
+    normalized = user_message.strip()
+    if not normalized or len(normalized) > 80:
+        return False
+    return bool(re.fullmatch(r"[A-Za-z0-9 ._-]+", normalized))
+
+
+def structured_error(payload: dict[str, Any]) -> str | None:
+    structured = payload.get("structured_content")
+    if isinstance(structured, dict):
+        error = structured.get("error")
+        return str(error) if error else None
+    return None
+
+
+def exact_catalog_match(payload: dict[str, Any], query: str) -> dict[str, Any] | None:
+    structured = payload.get("structured_content")
+    if not isinstance(structured, dict):
+        return None
+
+    normalized_query = str(structured.get("normalized_query") or "").lower()
+    candidates = [
+        result
+        for result in structured.get("results", [])
+        if isinstance(result, dict) and result.get("match_reason") == "exact_label"
+    ]
+    candidates = [
+        result
+        for result in candidates
+        if str(result.get("label", "")).lower().replace("-", "_").replace(" ", "_") == normalized_query
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+def preferred_catalog_options(results: list[dict[str, Any]], limit: int = 6) -> list[str]:
+    object_results = [result for result in results if result.get("match_type") == "object"]
+    lateral_results = [result for result in object_results if result.get("side") in {"left", "right"}]
+    source = lateral_results or object_results or results
+    labels = []
+    seen = set()
+    for result in source:
+        label = str(result.get("label") or "")
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        labels.append(label)
+        if len(labels) >= limit:
+            break
+    return labels
 
 
 def is_blender_timeout_payload(payload: dict[str, Any]) -> bool:
@@ -358,6 +412,58 @@ async def run_chat_turn(
     must_use_tool = requires_mcp_tool(latest_user_message)
     timeout_queries: list[str] = []
     successful_tool_payload: dict[str, Any] | None = None
+
+    if looks_like_plain_anatomy_query(latest_user_message):
+        search_payload = await mcp_bridge.call_tool(
+            "search_anatomy_catalog",
+            {"query": latest_user_message, "limit": 12},
+            app_origin,
+        )
+        used_tools.append("search_anatomy_catalog")
+        match = exact_catalog_match(search_payload, latest_user_message)
+        if match is not None:
+            export_payload = await mcp_bridge.call_tool(
+                "export_anatomy_part",
+                {"part_query": match["label"], "include_preview": False},
+                app_origin,
+            )
+            used_tools.append("export_anatomy_part")
+            if not is_mcp_tool_error_payload(export_payload):
+                resources = extract_resource_links(export_payload)
+                viewer = next((item["url"] for item in resources if item["label"] == "Viewer"), None)
+                label = match["label"]
+                reply = f"I found an exact exportable match for {label} and exported it."
+                if viewer:
+                    reply += f"\n\n[Viewer]({viewer})"
+                history = [
+                    *session_messages,
+                    {"role": "assistant", "content": reply},
+                ]
+                return history, used_tools, reply, resources
+
+            error = structured_error(export_payload) or "export_failed"
+            reply = f"I found an exact catalog match for {match['label']}, but the MCP export failed with `{error}`."
+            history = [
+                *session_messages,
+                {"role": "assistant", "content": reply},
+            ]
+            return history, used_tools, reply, []
+
+        if not is_mcp_tool_error_payload(search_payload):
+            structured = search_payload.get("structured_content")
+            if isinstance(structured, dict) and structured.get("results"):
+                labels = preferred_catalog_options(structured["results"])
+                if labels:
+                    reply = (
+                        f"I found multiple exportable matches for `{latest_user_message}`. "
+                        "Please choose one exact label: "
+                        + ", ".join(labels)
+                    )
+                    history = [
+                        *session_messages,
+                        {"role": "assistant", "content": reply},
+                    ]
+                    return history, used_tools, reply, []
 
     for attempt in range(6):
         tools = await mcp_bridge.get_openai_tools()
