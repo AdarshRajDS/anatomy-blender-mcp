@@ -38,21 +38,49 @@ function sanitizeUrl(rawUrl) {
   }
 }
 
+function splitUrlAndTrailingText(rawUrl) {
+  let url = rawUrl;
+  let trailingText = "";
+
+  while (url && /[),.;!?]$/.test(url)) {
+    trailingText = url.slice(-1) + trailingText;
+    url = url.slice(0, -1);
+  }
+
+  return { url, trailingText };
+}
+
+function linkHtml(label, rawUrl) {
+  const safeUrl = sanitizeUrl(rawUrl);
+  if (!safeUrl) {
+    return escapeHtml(label);
+  }
+
+  const escapedUrl = escapeHtml(safeUrl);
+  return `<a href="${escapedUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+}
+
 function renderRichText(text) {
-  const escaped = escapeHtml(text);
-  const withMarkdownLinks = escaped.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, rawUrl) => {
-    const safeUrl = sanitizeUrl(rawUrl);
-    return safeUrl
-      ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`
-      : label;
-  });
-  const withLinks = withMarkdownLinks.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
-    const safeUrl = sanitizeUrl(match);
-    return safeUrl
-      ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`
-      : match;
-  });
-  return withLinks.replaceAll("\n", "<br>");
+  const linkPattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)/g;
+  let html = "";
+  let cursor = 0;
+
+  for (const match of text.matchAll(linkPattern)) {
+    html += escapeHtml(text.slice(cursor, match.index));
+
+    if (match[1] && match[2]) {
+      html += linkHtml(match[1], match[2]);
+    } else {
+      const { url, trailingText } = splitUrlAndTrailingText(match[3]);
+      html += linkHtml(url, url);
+      html += escapeHtml(trailingText);
+    }
+
+    cursor = match.index + match[0].length;
+  }
+
+  html += escapeHtml(text.slice(cursor));
+  return html.replaceAll("\n", "<br>");
 }
 
 function addMessage(role, text, meta = "", resources = []) {
