@@ -203,8 +203,13 @@ def exact_catalog_match(payload: dict[str, Any], query: str) -> dict[str, Any] |
         if result.get("match_reason") == "resolved_query"
         or str(result.get("label", "")).lower().replace("-", "_").replace(" ", "_") == normalized_query
     ]
-    if len(candidates) == 1:
-        return candidates[0]
+    unique_candidates = {}
+    for candidate in candidates:
+        key = candidate.get("id") or candidate.get("label")
+        unique_candidates[str(key)] = candidate
+
+    if len(unique_candidates) == 1:
+        return next(iter(unique_candidates.values()))
     return None
 
 
