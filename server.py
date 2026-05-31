@@ -22,6 +22,7 @@ from config import (
     BLENDER_EXPORT_TIMEOUT_SECONDS,
     BLENDER_STUDY_PACKAGE_TIMEOUT_SECONDS,
     CACHE_DIR,
+    EXPORTABLE_CATALOG_PATH,
     EXPORT_LOG_PATH,
     EXPORT_ROOT,
     EXPORT_SCRIPT,
@@ -56,7 +57,7 @@ SYNONYMS = {
     "femur": ["femur", "thigh_bone"],
 }
 
-QUERY_PATTERN = re.compile(r"^[A-Za-z0-9 _-]+$")
+QUERY_PATTERN = re.compile(r"^[A-Za-z0-9 ._-]+$")
 NORMALIZE_PATTERN = re.compile(r"[^a-z0-9_]+")
 SEPARATOR_PATTERN = re.compile(r"_+")
 
@@ -108,6 +109,12 @@ def load_index() -> dict[str, Any]:
     return json.loads(LABEL_INDEX_PATH.read_text(encoding="utf-8"))
 
 
+def load_exportable_catalog() -> dict[str, Any] | None:
+    if not EXPORTABLE_CATALOG_PATH.exists():
+        return None
+    return json.loads(EXPORTABLE_CATALOG_PATH.read_text(encoding="utf-8"))
+
+
 def build_lookup_items(index_data: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     object_items = []
     for entry in index_data.get("objects", []):
@@ -130,6 +137,49 @@ def build_lookup_items(index_data: dict[str, Any]) -> tuple[list[dict[str, Any]]
         )
 
     return object_items, collection_items
+
+
+def build_catalog_items(catalog_data: dict[str, Any]) -> list[dict[str, Any]]:
+    items = []
+    for entry in catalog_data.get("entries", []):
+        label = str(entry.get("label", ""))
+        if not label:
+            continue
+        normalized_label = entry.get("normalized_label") or normalize_label(label)
+        search_terms = {
+            normalized_label,
+            *(normalize_label(term) for term in entry.get("search_terms", [])),
+            *(normalize_label(name) for name in entry.get("object_names", [])),
+            *(normalize_label(name) for name in entry.get("collection_names", [])),
+        }
+        items.append(
+            {
+                **entry,
+                "label": label,
+                "normalized": normalized_label,
+                "search_terms": sorted(term for term in search_terms if term),
+            }
+        )
+    return items
+
+
+def catalog_match_from_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    match_type = entry.get("match_type", "object")
+    names_key = "object_names" if match_type == "object" else "collection_names"
+    names = entry.get(names_key) or []
+    if not names:
+        names = [entry["label"]]
+    return {
+        "match_type": match_type,
+        "label": entry["label"],
+        "names": names,
+        "collections": entry.get("parent_collections", []),
+        "catalog_id": entry.get("id"),
+        "object_count": entry.get("object_count", 0),
+        "estimated_complexity": entry.get("estimated_complexity"),
+        "side": entry.get("side"),
+        "is_pair_candidate": bool(entry.get("is_pair_candidate")),
+    }
 
 
 def dedupe_matches(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -185,10 +235,78 @@ def finalize_resolver_output(
         result["object_names"] = match["names"]
     else:
         result["collection_names"] = match["names"]
+    for optional_key in ("catalog_id", "object_count", "estimated_complexity", "side", "is_pair_candidate"):
+        if optional_key in match:
+            result[optional_key] = match[optional_key]
     return result
 
 
-def resolve_part_query(part_query: str, region_hint: str | None = None) -> dict[str, Any]:
+def resolve_part_query_from_catalog(part_query: str, region_hint: str | None = None) -> dict[str, Any]:
+    catalog_data = load_exportable_catalog()
+    if catalog_data is None:
+        return {"status": "catalog_missing", "part_query": part_query}
+
+    catalog_items = build_catalog_items(catalog_data)
+    normalized_query = normalize_label(part_query)
+
+    exact_object_matches = [
+        catalog_match_from_entry(item)
+        for item in catalog_items
+        if item["match_type"] == "object" and item["normalized"] == normalized_query
+    ]
+    if exact_object_matches:
+        return finalize_resolver_output(exact_object_matches, part_query, region_hint)
+
+    exact_collection_matches = [
+        catalog_match_from_entry(item)
+        for item in catalog_items
+        if item["match_type"] == "collection" and item["normalized"] == normalized_query
+    ]
+    if exact_collection_matches:
+        return finalize_resolver_output(exact_collection_matches, part_query, region_hint)
+
+    lateral_matches = []
+    if normalized_query.startswith("left_"):
+        lateral_base = normalized_query.removeprefix("left_")
+        lateral_names = {f"left_{lateral_base}", f"{lateral_base}_l"}
+    elif normalized_query.startswith("right_"):
+        lateral_base = normalized_query.removeprefix("right_")
+        lateral_names = {f"right_{lateral_base}", f"{lateral_base}_r"}
+    else:
+        lateral_base = normalized_query
+        lateral_names = {
+            f"left_{lateral_base}",
+            f"right_{lateral_base}",
+            f"{lateral_base}_l",
+            f"{lateral_base}_r",
+        }
+
+    if lateral_base:
+        for item in catalog_items:
+            normalized = item["normalized"]
+            if normalized in lateral_names:
+                lateral_matches.append(catalog_match_from_entry(item))
+    if lateral_matches:
+        return finalize_resolver_output(lateral_matches, part_query, region_hint)
+
+    substring_matches = []
+    for item in catalog_items:
+        haystacks = [item["normalized"], *item.get("search_terms", [])]
+        if any(normalized_query and normalized_query in haystack for haystack in haystacks):
+            substring_matches.append(catalog_match_from_entry(item))
+    if substring_matches:
+        return finalize_resolver_output(substring_matches, part_query, region_hint)
+
+    synonym_matches = []
+    for synonym in SYNONYMS.get(part_query.lower(), []):
+        normalized_synonym = normalize_label(synonym)
+        for item in catalog_items:
+            if item["normalized"] == normalized_synonym:
+                synonym_matches.append(catalog_match_from_entry(item))
+    return finalize_resolver_output(synonym_matches, part_query, region_hint)
+
+
+def resolve_part_query_from_index(part_query: str, region_hint: str | None = None) -> dict[str, Any]:
     index_data = load_index()
     object_items, collection_items = build_lookup_items(index_data)
     normalized_query = normalize_label(part_query)
@@ -268,6 +386,17 @@ def resolve_part_query(part_query: str, region_hint: str | None = None) -> dict[
                 )
 
     return finalize_resolver_output(synonym_matches, part_query, region_hint)
+
+
+def resolve_part_query(part_query: str, region_hint: str | None = None) -> dict[str, Any]:
+    catalog_result = resolve_part_query_from_catalog(part_query, region_hint=region_hint)
+    if catalog_result["status"] != "catalog_missing":
+        catalog_result["resolver_source"] = "exportable_catalog"
+        return catalog_result
+
+    index_result = resolve_part_query_from_index(part_query, region_hint=region_hint)
+    index_result["resolver_source"] = "raw_index"
+    return index_result
 
 
 def parse_blender_json(stdout: str) -> dict[str, Any]:
@@ -458,6 +587,72 @@ def validate_export_prerequisites(script_path: Path) -> dict[str, Any] | None:
             instruction="Run the scan_z_anatomy.py Blender command first.",
         )
     return None
+
+
+@mcp.tool()
+def search_anatomy_catalog(query: str, limit: int = 20) -> dict[str, Any]:
+    """Search exportable Z-Anatomy entries that are proven to contain geometry."""
+    validation_error = validate_user_text(query, "query")
+    if validation_error:
+        return error_response(validation_error, query=query)
+
+    catalog_data = load_exportable_catalog()
+    if catalog_data is None:
+        return error_response(
+            "exportable_catalog_not_found",
+            catalog_path=str(EXPORTABLE_CATALOG_PATH),
+            instruction="Run blender_scripts/build_exportable_catalog.py with Blender first.",
+        )
+
+    safe_limit = max(1, min(int(limit or 20), 50))
+    normalized_query = normalize_label(query)
+    items = build_catalog_items(catalog_data)
+    scored = []
+
+    for item in items:
+        terms = [item["normalized"], *item.get("search_terms", [])]
+        if item["normalized"] == normalized_query:
+            score = 0
+            match_reason = "exact_label"
+        elif any(term == normalized_query for term in terms):
+            score = 1
+            match_reason = "exact_search_term"
+        elif any(normalized_query and normalized_query in term for term in terms):
+            score = 2
+            match_reason = "substring"
+        else:
+            continue
+
+        scored.append(
+            (
+                score,
+                item.get("object_count", 0),
+                item["label"].lower(),
+                {
+                    "label": item["label"],
+                    "match_type": item.get("match_type"),
+                    "object_count": item.get("object_count", 0),
+                    "side": item.get("side"),
+                    "estimated_complexity": item.get("estimated_complexity"),
+                    "id": item.get("id"),
+                    "match_reason": match_reason,
+                    "parent_collections": item.get("parent_collections", []),
+                    "object_names": item.get("object_names", [])[:25],
+                    "collection_names": item.get("collection_names", []),
+                },
+            )
+        )
+
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    results = [payload for *_unused, payload in scored[:safe_limit]]
+    return {
+        "query": query,
+        "normalized_query": normalized_query,
+        "catalog_path": str(EXPORTABLE_CATALOG_PATH),
+        "result_count": len(results),
+        "total_matches": len(scored),
+        "results": results,
+    }
 
 
 @mcp.tool()

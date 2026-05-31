@@ -10,6 +10,7 @@ Z_ANATOMY_BLEND = Path(
 )
 
 LABEL_INDEX_PATH = PROJECT_ROOT / "label_index" / "z_anatomy_index.json"
+EXPORTABLE_CATALOG_PATH = PROJECT_ROOT / "label_index" / "exportable_catalog.json"
 
 EXPORT_ROOT = PROJECT_ROOT / "exports"
 GLB_DIR = EXPORT_ROOT / "glb"
@@ -27,6 +28,7 @@ CACHE_SCHEMA_VERSION = "v3"
 
 BLENDER_SCRIPTS_DIR = PROJECT_ROOT / "blender_scripts"
 SCAN_SCRIPT = BLENDER_SCRIPTS_DIR / "scan_z_anatomy.py"
+BUILD_EXPORTABLE_CATALOG_SCRIPT = BLENDER_SCRIPTS_DIR / "build_exportable_catalog.py"
 SCAN_SCENE_FULL_SCRIPT = BLENDER_SCRIPTS_DIR / "scan_scene_full.py"
 SCAN_ANNOTATIONS_FULL_SCRIPT = BLENDER_SCRIPTS_DIR / "scan_annotations_full.py"
 EXPORT_SCRIPT = BLENDER_SCRIPTS_DIR / "export_part.py"

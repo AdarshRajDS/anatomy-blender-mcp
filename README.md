@@ -33,11 +33,13 @@ C:\Users\Admin\Documents\blendermcp\
 
   blender_scripts\
     scan_z_anatomy.py
+    build_exportable_catalog.py
     export_part.py
 
   label_index\
     .gitkeep
     z_anatomy_index.json
+    exportable_catalog.json
 
   exports\
     glb\
@@ -116,6 +118,30 @@ Select-String -Path C:\Users\Admin\Documents\blendermcp\label_index\z_anatomy_in
 Select-String -Path C:\Users\Admin\Documents\blendermcp\label_index\z_anatomy_index.json -Pattern "brain"
 ```
 
+## Generate The Exportable Catalog
+
+The raw label index says whether a name exists in the Blender scene. The exportable catalog says whether that name has real exportable geometry. Generate it after scanning the Z-Anatomy file:
+
+```powershell
+cd C:\Users\Admin\Documents\blendermcp
+
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" `
+  --background `
+  "C:\Users\Admin\Downloads\Z-Anatomy (1)\Z-Anatomy\Startup.blend" `
+  --python "C:\Users\Admin\Documents\blendermcp\blender_scripts\build_exportable_catalog.py"
+```
+
+Expected stdout includes:
+
+```text
+WROTE_EXPORTABLE_CATALOG: C:\Users\Admin\Documents\blendermcp\label_index\exportable_catalog.json
+ENTRY_COUNT: ...
+COLLECTION_ENTRY_COUNT: ...
+OBJECT_ENTRY_COUNT: ...
+```
+
+When `exportable_catalog.json` exists, the MCP resolver uses it first. Broad lateral queries such as `kidney` or `iris` return clear ambiguity instead of trying a non-exportable collection. Specific queries such as `left kidney`, `right kidney`, `left iris`, or `Iris.l` resolve to exportable objects.
+
 ## Test The Export Script Manually
 
 After finding a real object name in the index:
@@ -173,10 +199,12 @@ Use any MCP client or inspector that supports `stdio` servers and point it at:
 python C:\Users\Admin\Documents\blendermcp\server.py
 ```
 
-The client should list exactly this tool:
+The client should list these tools:
 
 ```text
+search_anatomy_catalog
 export_anatomy_part
+export_anatomy_package
 ```
 
 ## Validate MCP Tool Invocation
