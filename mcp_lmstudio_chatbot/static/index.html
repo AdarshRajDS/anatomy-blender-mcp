@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LM Studio MCP Chatbot</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <aside class="sidebar">
+        <p class="eyebrow">MCP CLIENT</p>
+        <h1>LM Studio Anatomy Chat</h1>
+        <p class="copy">
+          Thin chatbot connected to your local LM Studio model and the anatomy MCP server.
+        </p>
+        <div class="status-card" id="status-card">
+          <strong>Connecting...</strong>
+          <p>Checking MCP tools and LM Studio endpoint.</p>
+        </div>
+        <div class="tools-card">
+          <h2>Available MCP tools</h2>
+          <ul id="tool-list"></ul>
+        </div>
+      </aside>
+
+      <section class="chat-panel">
+        <div class="messages" id="messages"></div>
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="message">Message</label>
+          <textarea
+            id="message"
+            name="message"
+            rows="3"
+            placeholder="Ask for an organ package, for example: Export a liver study package and give me the viewer URL."
+          ></textarea>
+          <div class="composer-row">
+            <p class="hint">This app uses Model Context Protocol tools for anatomy actions.</p>
+            <button type="submit" id="send-button">Send</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

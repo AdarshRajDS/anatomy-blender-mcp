@@ -1,0 +1,255 @@
+:root {
+  --bg: #0f1216;
+  --panel: #171c22;
+  --panel-alt: #1d242c;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #eef2f6;
+  --muted: #aab4c0;
+  --accent: #d2a15d;
+  --accent-strong: #f0bf79;
+  --user: #2b3848;
+  --assistant: #20262d;
+  --shadow: 0 20px 60px rgba(0, 0, 0, 0.28);
+  --font: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top left, rgba(210, 161, 93, 0.18), transparent 32%),
+    linear-gradient(180deg, #10151b 0%, #0d1014 100%);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  padding: 28px;
+  border-right: 1px solid var(--border);
+  background: rgba(12, 16, 20, 0.82);
+  backdrop-filter: blur(18px);
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 0.82rem;
+  letter-spacing: 0.22em;
+}
+
+h1 {
+  margin: 0 0 14px;
+  font-size: 2.1rem;
+  line-height: 1.05;
+}
+
+.copy {
+  margin: 0 0 24px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.status-card,
+.tools-card {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.status-card p,
+.tools-card h2,
+.tools-card li {
+  margin: 0;
+}
+
+.status-card p {
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.tools-card h2 {
+  font-size: 1rem;
+  margin-bottom: 12px;
+}
+
+.tools-card ul {
+  padding-left: 18px;
+  margin: 0;
+  color: var(--muted);
+  display: grid;
+  gap: 10px;
+}
+
+.chat-panel {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 100vh;
+}
+
+.messages {
+  padding: 26px;
+  overflow-y: auto;
+  display: grid;
+  gap: 16px;
+}
+
+.message {
+  max-width: 880px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+
+.message.user {
+  justify-self: end;
+  background: var(--user);
+}
+
+.message.assistant {
+  justify-self: start;
+  background: var(--assistant);
+}
+
+.badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  color: var(--accent-strong);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.body {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.meta {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.resources {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.resources-title {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.resource-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(240, 191, 121, 0.28);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  text-decoration: none;
+  background: rgba(210, 161, 93, 0.08);
+}
+
+.resource-link:hover,
+.resource-link:focus-visible {
+  border-color: rgba(240, 191, 121, 0.56);
+  background: rgba(210, 161, 93, 0.16);
+  outline: none;
+}
+
+.composer {
+  padding: 18px 26px 26px;
+  border-top: 1px solid var(--border);
+  background: rgba(15, 18, 22, 0.92);
+  backdrop-filter: blur(16px);
+}
+
+textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel-alt);
+  color: var(--text);
+  padding: 16px 18px;
+  font: inherit;
+  resize: vertical;
+}
+
+.composer-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+button {
+  border: none;
+  border-radius: 999px;
+  padding: 12px 22px;
+  background: linear-gradient(135deg, #d2a15d 0%, #e5c191 100%);
+  color: #19140e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chat-panel {
+    min-height: auto;
+  }
+}
