@@ -181,6 +181,30 @@ def is_blender_timeout_payload(payload: dict[str, Any]) -> bool:
     return False
 
 
+def is_mcp_tool_error_payload(payload: dict[str, Any]) -> bool:
+    if bool(payload.get("is_error")):
+        return True
+
+    structured = payload.get("structured_content")
+    if isinstance(structured, dict) and structured.get("error"):
+        return True
+
+    for item in payload.get("content", []):
+        if not isinstance(item, dict):
+            continue
+        text = item.get("text")
+        if not isinstance(text, str):
+            continue
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict) and parsed.get("error"):
+            return True
+
+    return False
+
+
 def extract_timeout_query(payload: dict[str, Any], fallback_query: str) -> str:
     structured = payload.get("structured_content")
     if isinstance(structured, dict):
@@ -401,7 +425,7 @@ async def run_chat_turn(
                 }
             else:
                 tool_payload = await mcp_bridge.call_tool(tool_call.function.name, arguments, app_origin)
-                if not bool(tool_payload.get("is_error")) and not is_blender_timeout_payload(tool_payload):
+                if not is_mcp_tool_error_payload(tool_payload) and not is_blender_timeout_payload(tool_payload):
                     successful_tool_payload = tool_payload
                     resource_links = extract_resource_links(tool_payload)
 
